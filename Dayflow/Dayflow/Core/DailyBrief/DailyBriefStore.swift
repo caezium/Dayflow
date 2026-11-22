@@ -91,40 +91,18 @@ final class DailyBriefStore: ObservableObject {
   /// Automatic runs per day before giving up. The Retry button ignores this.
   static let maxAutomaticAttemptsPerDay = 2
 
-  /// Which provider writes the Daily brief for the user's current timeline setup,
-  /// or nil when their primary provider doesn't support Daily briefs.
-  /// Allowlisted emails still get the brief even on other providers (falling back to Claude).
-  var activeProvider: DailyBriefGenerator.Provider? {
-    if let primary = (try? LLMProviderRoutingStore.load())?.primary,
-      let supported = DailyBriefGenerator.Provider(llmProvider: primary)
-    {
-      return supported
+  /// Briefs use their own provider choice, independently of timeline routing.
+  var provider: DailyBriefProvider {
+    get { .selected }
+    set {
+      objectWillChange.send()
+      UserDefaults.standard.set(newValue.rawValue, forKey: DailyBriefProvider.preferenceKey)
     }
-    if let email = DayflowAuthManager.shared.signedInEmail?.lowercased(),
-      Self.allowlistedEmails.contains(email)
-    {
-      return .claude
-    }
-    return nil
   }
 
-  /// Whether this user's Daily brief includes the Docket section (Claude Code only).
-  var includesDocket: Bool {
-    activeProvider?.includesDocket ?? false
-  }
-
-  /// Whether this user can get the brief at all: allowlisted, or Claude Code / ChatGPT (Codex) /
-  /// Gemini is their main timeline provider and the kill switch isn't off.
-  var isEligible: Bool {
-    if let email = DayflowAuthManager.shared.signedInEmail?.lowercased(),
-      Self.allowlistedEmails.contains(email)
-    {
-      return true
-    }
-    guard activeProvider != nil else { return false }
-    let killSwitch = AnalyticsService.shared.featureFlagValue(Self.killSwitchFlagKey) as? Bool
-    return killSwitch != false
-  }
+  var activeProvider: DailyBriefGenerator.Provider? { provider }
+  var includesDocket: Bool { provider.includesDocket }
+  var isEligible: Bool { true }
 
   /// The "Daily brief" toggle in Settings. Sharing the day's context requires explicit opt-in.
   var isUserEnabled: Bool {

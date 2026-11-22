@@ -4,7 +4,7 @@
 //
 //  Multi-provider support for the Daily brief:
 //  - Claude Code: full brief (Docket on Opus + connectors, Extras on Haiku isolated).
-//  - ChatGPT / Codex CLI: Extras (reading, news, completed yesterday) via `codex exec`
+//  - ChatGPT / Codex CLI: full brief with read-only connectors via `codex exec`
 //    with live web search and strict JSON output schema.
 //  - Gemini (BYOK): Extras via Gemini 4 Hydrogen (`thinkingLevel: MEDIUM`) with
 //    Google Search grounding and URL context.
@@ -36,12 +36,11 @@ extension DailyBriefGenerator {
       }
     }
 
-    /// Which parts of the brief this provider runs. Claude runs both Docket and Extras;
-    /// ChatGPT/Codex and Gemini run Extras (reading, industry news, completed yesterday).
+    /// Claude and Codex run the full brief; Gemini runs reading, news and completed work.
     var parts: [Part] {
       switch self {
-      case .claude: return [.docket, .extras]
-      case .chatGPT, .gemini: return [.extras]
+      case .claude, .chatGPT: return [.docket, .extras]
+      case .gemini: return [.extras]
       }
     }
 
@@ -91,11 +90,7 @@ extension DailyBriefGenerator {
   }
 
   static func codexReadinessProblem() -> String? {
-    guard CodexExecutableResolver.shared.resolve() != nil else {
-      return "Codex isn't installed on this Mac, so the brief can't run. "
-        + "Install it with `npm install -g @openai/codex`, then run `codex login`."
-    }
-    return nil
+    Provider.chatGPT.readinessProblem()
   }
 
   static func geminiReadinessProblem() -> String? {
@@ -123,7 +118,7 @@ extension DailyBriefGenerator {
           of:
             "For the web you have **WebSearch** and **WebFetch**. Open every link you plan to include with WebFetch",
           with:
-            "You have live web search and page-opening tools only. Open every link you plan to include before citing it"
+            "You have live web search, page-opening tools, approved read-only connectors, and access to the brief input files. Verify every link by opening the page before citing it"
         )
         .replacingOccurrences(of: "with WebFetch", with: "by opening the page")
         .replacingOccurrences(

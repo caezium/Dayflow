@@ -90,8 +90,8 @@ enum DailyBriefGenerator {
     let promptOverrides: [Part: String]
     let feedbackEvents: [DailyBriefFeedbackEvent]
     let recentBriefs: [DailyBrief]
-    /// Which provider generates the brief (Claude runs Docket + Extras; Codex/Gemini run Extras).
-    var provider: Provider = .claude
+    /// Which provider generates the brief (Claude/Codex run Docket + Extras; Gemini runs Extras).
+    var provider: Provider = .selected
   }
 
   /// A failure with a short, plain message the brief can show as is.
@@ -176,6 +176,8 @@ enum DailyBriefGenerator {
     }
 
     let candidates = exportCandidates(for: cards, into: candidatesDirectory)
+    let codexAccess = input.provider == .chatGPT
+      ? try DailyBriefCodexAccess.discover(in: runDirectory) : nil
     let values: [String: String] = [
       "USER_NAME": userName(),
       "TODAY_LONG": longDate(input.day),
@@ -186,8 +188,8 @@ enum DailyBriefGenerator {
       "CATEGORIES_WITH_DESCRIPTIONS": categoryLines(categories),
       "FEEDBACK_DAYS": String(feedbackDays),
       "CANDIDATES_DIR": candidatesDirectory.path,
-      // Codex and Gemini runs have only web search, so their prompts leave these tools out.
-      "CONNECTOR_TOOLS": input.provider == .claude ? DailyBriefPrompt.extrasConnectorTools : "",
+      // Gemini has web search; the CLI providers also have approved read-only connectors.
+      "CONNECTOR_TOOLS": input.provider.includesDocket ? DailyBriefPrompt.extrasConnectorTools : "",
       "OVERRIDE_INSTRUCTIONS": DailyBriefPrompt.overrideInstructionsBlock(
         input.overrideInstructions),
     ]
@@ -195,7 +197,7 @@ enum DailyBriefGenerator {
     // The Spring run gets every card's full summary and detail lines; the other run keeps the short lines.
     let detailedCardLines = cardLines(cards, includesDetail: true)
 
-    // Run all parts for this provider in parallel (Claude runs Docket + Extras; Codex/Gemini run Extras).
+    // Run all parts for this provider in parallel (Claude/Codex run Docket + Extras; Gemini runs Extras).
     let parts = input.provider.parts
     var outcomes: [Part: Result<PartRun, Error>] = [:]
     let outcomesLock = NSLock()
@@ -210,7 +212,7 @@ enum DailyBriefGenerator {
       let outcome = Result {
         try runPart(
           part, input: input, values: partValues, runDirectory: runDirectory,
-          candidatesDirectory: candidatesDirectory)
+          candidatesDirectory: candidatesDirectory, codexAccess: codexAccess)
       }
       outcomesLock.withLock { outcomes[part] = outcome }
     }
@@ -286,7 +288,7 @@ enum DailyBriefGenerator {
   /// Fills in one part's prompt, runs Claude, and decodes the answer.
   private static func runPart(
     _ part: Part, input: Input, values: [String: String], runDirectory: URL,
-    candidatesDirectory: URL
+    candidatesDirectory: URL, codexAccess: DailyBriefCodexAccess?
   ) throws -> PartRun {
     let override =
       input.promptOverrides[part]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -329,9 +331,12 @@ enum DailyBriefGenerator {
       )
 
     case .chatGPT:
+      let options = try commandOptions(
+        part: part, runDirectory: runDirectory, candidatesDirectory: candidatesDirectory)
       run = try runStructuredCodex(
         prompt: prompt,
-        schema: schema(for: part),
+        options: options,
+        access: codexAccess,
         workingDirectory: runDirectory,
         timeoutSeconds: runTimeoutSeconds,
         transcriptURL: transcriptURL,

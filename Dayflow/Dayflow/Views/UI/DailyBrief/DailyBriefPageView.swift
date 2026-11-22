@@ -144,7 +144,7 @@ struct DailyBriefPageView: View {
   // MARK: Docket
 
   /// The card stack, or a short message when there's nothing to stack yet.
-  /// Providers that run extras-only (Codex, Gemini) omit the docket placeholder cleanly.
+  /// Providers that run extras-only (Gemini) omit the docket placeholder cleanly.
   @ViewBuilder
   private func docketArea(viewportHeight: CGFloat) -> some View {
     if store.brief == nil {
@@ -787,7 +787,7 @@ private struct DailyBriefPromptEditor: View {
         .foregroundStyle(theme.textPrimary)
 
       Text(
-        "The brief is written by two Claude runs at once: one for the docket, one for every other section. Placeholders are filled in at run time. Used from the next run, so Retry picks it up."
+        "Claude and Codex write the docket and other sections in two parallel runs. Gemini writes only the other sections. Placeholders are filled in at run time. Used from the next run, so Retry picks it up."
       )
       .font(DailyBriefFonts.sans(12))
       .foregroundStyle(DailyBriefColors.muted(theme))

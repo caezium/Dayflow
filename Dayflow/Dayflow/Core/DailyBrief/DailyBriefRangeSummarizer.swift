@@ -31,12 +31,20 @@ enum DailyBriefRangeSummarizer {
     entries: [DailyBriefCompletedEntry],
     startDay: String,
     endDay: String,
-    provider: DailyBriefGenerator.Provider = .claude
+    provider: DailyBriefGenerator.Provider = .selected
   ) throws -> DailyBriefRangeSummary {
     guard !entries.isEmpty else {
       throw DailyBriefGenerator.GenerationError(
         message: "No completed work saved in this range yet.")
     }
+
+    if let problem = DailyBriefGenerator.readinessProblem(for: provider) {
+      throw DailyBriefGenerator.GenerationError(message: problem)
+    }
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(
+      "dayflow-brief-summary-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
 
     // Oldest first reads more naturally as a story of the period.
     let ordered = entries.sorted { $0.day < $1.day }
@@ -53,24 +61,19 @@ enum DailyBriefRangeSummarizer {
       run = try DailyBriefGenerator.runStructuredClaude(
         prompt: summaryPrompt,
         options: options,
-        workingDirectory: FileManager.default.temporaryDirectory,
+        workingDirectory: directory,
         timeoutSeconds: timeoutSeconds,
         tooLongMessage: "Claude took too long on the summary, so Dayflow stopped it. Try again."
       )
 
     case .chatGPT:
+      let options = ClaudeCLIStructuredOutputOptions(
+        tools: "", jsonSchema: DailyBriefGenerator.jsonString(schema),
+        name: "dayflow-daily-brief-summary")
       run = try DailyBriefGenerator.runStructuredCodex(
-        prompt: summaryPrompt,
-        schema: schema,
-        workingDirectory: FileManager.default.temporaryDirectory,
-        timeoutSeconds: timeoutSeconds,
-        tooLongMessage: "Codex took too long on the summary, so Dayflow stopped it. Try again.",
-        webSearch: "disabled",
-        model: DailyBriefGenerator.codexSummaryModel,
-        reasoningEffort: DailyBriefGenerator.codexSummaryReasoningEffort,
-        fallbackModel: nil,
-        fallbackReasoningEffort: nil
-      )
+        prompt: summaryPrompt, options: options, access: nil,
+        workingDirectory: directory, timeoutSeconds: timeoutSeconds,
+        tooLongMessage: "Codex took too long on the summary, so Dayflow stopped it. Try again.")
 
     case .gemini:
       run = try DailyBriefGenerator.runStructuredGemini(

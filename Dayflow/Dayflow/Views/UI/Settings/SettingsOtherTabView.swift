@@ -125,6 +125,21 @@ struct SettingsOtherTabView: View {
 
         if dailyBrief.isEligible {
           SettingsRow(
+            label: "Daily brief provider",
+            subtitle: "Choose your signed-in account or Gemini API key. Claude and Codex can read your connected services."
+          ) {
+            Picker("Daily brief provider", selection: Binding(
+              get: { dailyBrief.provider }, set: { dailyBrief.provider = $0 }
+            )) {
+              ForEach(DailyBriefProvider.allCases, id: \.self) { provider in
+                Text(provider.title).tag(provider)
+              }
+            }
+            .pickerStyle(.menu)
+            .labelsHidden()
+            .frame(width: 210)
+          }
+          SettingsRow(
             label: String(localized: "Daily brief"),
             subtitle: dailyBriefSubtitle
           ) {
@@ -177,22 +192,11 @@ struct SettingsOtherTabView: View {
   }
 
   private var dailyBriefSubtitle: String {
-    switch dailyBrief.activeProvider {
-    case .chatGPT:
-      return String(
-        localized:
-          "Each morning, Codex reads yesterday's timeline and puts together personalized reading, news, and a recap. Runs on your ChatGPT plan."
-      )
+    switch dailyBrief.provider {
+    case .chatGPT, .claude:
+      return "When enabled, \(dailyBrief.provider.displayName) uses your timeline, screenshots, recent agent chats, web search and read-only connected services to write tasks, reading, news and a recap. This context is sent to your selected provider."
     case .gemini:
-      return String(
-        localized:
-          "Each morning, Gemini reads yesterday's timeline and puts together personalized reading, news, and a recap. Uses your Gemini API key."
-      )
-    case .claude, nil:
-      return String(
-        localized:
-          "Each morning, Claude Code reads yesterday's timeline and your connected apps and writes you a brief. Runs on your Claude plan."
-      )
+      return "When enabled, Gemini uses your timeline and web search to write reading, news and a recap. This context is sent using your Gemini API key."
     }
   }
 
