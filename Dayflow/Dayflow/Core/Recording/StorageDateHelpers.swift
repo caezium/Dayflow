@@ -8,13 +8,15 @@ import GRDB
 import Sentry
 
 extension DateFormatter {
-  /// Day keys like "2026-11-17". The zone is left unset on purpose, so the formatter follows the
-  /// Mac's current timezone even after it changes while the app is running.
-  static let yyyyMMdd: DateFormatter = {
+  /// Fresh Gregorian day keys follow timezone changes without sharing mutable formatters.
+  static var yyyyMMdd: DateFormatter {
     let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.calendar = Calendar(identifier: .gregorian)
     formatter.dateFormat = "yyyy-MM-dd"
+    formatter.timeZone = Calendar.current.timeZone
     return formatter
-  }()
+  }
 }
 
 extension Date {
