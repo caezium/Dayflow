@@ -414,6 +414,7 @@ struct ChatCLIProcessRunner {
     resumeSessionId: String? = nil,
     configOverrides: [String] = [],
     options: CodexCLIExecutionOptions? = nil,
+    structuredOutput: CodexCLIStructuredOutputOptions? = nil,
     supportsEphemeral: Bool = true,
     supportsIgnoreUserConfig: Bool = true,
     supportsIgnoreRules: Bool = true,
@@ -428,7 +429,7 @@ struct ChatCLIProcessRunner {
       ])
     } else {
       cmdParts.append(contentsOf: ["exec", "--skip-git-repo-check", "--json"])
-      if supportsEphemeral {
+      if supportsEphemeral && structuredOutput == nil {
         cmdParts.append("--ephemeral")
       }
     }
@@ -445,23 +446,27 @@ struct ChatCLIProcessRunner {
     for override in configOverrides {
       cmdParts.append(contentsOf: ["-c", LoginShellRunner.shellEscape(override)])
     }
-    if supportsIgnoreUserConfig {
+    if let structuredOutput {
+      cmdParts.append(contentsOf: structuredOutput.commandArguments)
+    } else if supportsIgnoreUserConfig {
       cmdParts.append("--ignore-user-config")
     } else {
       for serverName in disabledMCPServerNames {
         cmdParts.append(contentsOf: ["--config", "mcp_servers.\(serverName).enabled=false"])
       }
     }
-    if options?.ignoreRules == true, supportsIgnoreRules {
+    if structuredOutput == nil, options?.ignoreRules == true, supportsIgnoreRules {
       cmdParts.append("--ignore-rules")
     }
-    let webSearchMode = options?.webSearch ?? "disabled"
-    cmdParts.append(contentsOf: ["-c", "rmcp_client=false", "-c", "web_search=\(webSearchMode)"])
+    if structuredOutput == nil {
+      let webSearchMode = options?.webSearch ?? "disabled"
+      cmdParts.append(contentsOf: ["-c", "rmcp_client=false", "-c", "web_search=\(webSearchMode)"])
+    }
     for path in imagePaths {
       cmdParts.append(contentsOf: ["--image", LoginShellRunner.shellEscape(path)])
     }
     cmdParts.append("--")
-    cmdParts.append(LoginShellRunner.shellEscape(prompt))
+    cmdParts.append(structuredOutput == nil ? LoginShellRunner.shellEscape(prompt) : "-")
     return cmdParts
   }
 
@@ -1630,6 +1635,7 @@ struct ChatCLIProcessRunner {
     claudeSessionMode: ClaudeCLISessionMode = .ephemeral,
     claudeInlineImages: [ClaudeInlineImage] = [],
     codexResumeSessionId: String? = nil,
+    codexStructuredOutput: CodexCLIStructuredOutputOptions? = nil,
     codexConfigOverrides: [String] = [],
     codexOptions: CodexCLIExecutionOptions? = nil,
     environmentOverrides: [String: String] = [:],
@@ -1647,6 +1653,7 @@ struct ChatCLIProcessRunner {
       claudeSessionMode: claudeSessionMode,
       claudeInlineImages: claudeInlineImages,
       codexResumeSessionId: codexResumeSessionId,
+      codexStructuredOutput: codexStructuredOutput,
       codexConfigOverrides: codexConfigOverrides,
       codexOptions: codexOptions,
       processEnvironment: environmentOverrides,
@@ -1668,6 +1675,7 @@ struct ChatCLIProcessRunner {
     claudeSessionMode: ClaudeCLISessionMode,
     claudeInlineImages: [ClaudeInlineImage] = [],
     codexResumeSessionId: String? = nil,
+    codexStructuredOutput: CodexCLIStructuredOutputOptions? = nil,
     codexConfigOverrides: [String] = [],
     codexOptions: CodexCLIExecutionOptions? = nil,
     processEnvironment: [String: String],
@@ -1692,11 +1700,12 @@ struct ChatCLIProcessRunner {
     case .codex:
       let resuming = codexResumeSessionId != nil
       let supportsEphemeral =
-        !resuming
+        codexStructuredOutput == nil && !resuming
         && Self.codexSupportsEphemeral(
           executableCommand: executableCommand)
-      let supportsIgnoreUserConfig = Self.codexSupportsIgnoringUserConfig(
-        executableCommand: executableCommand, resuming: resuming)
+      let supportsIgnoreUserConfig = codexStructuredOutput == nil
+        && Self.codexSupportsIgnoringUserConfig(
+          executableCommand: executableCommand, resuming: resuming)
       let supportsIgnoreRules =
         codexOptions?.ignoreRules == true
         && Self.codexSupportsFlag(
@@ -1706,7 +1715,7 @@ struct ChatCLIProcessRunner {
         && Self.codexSupportsFlag(
           "--output-schema", executableCommand: executableCommand, resuming: resuming)
       var disabledMCPServers: [String] = []
-      if !supportsIgnoreUserConfig,
+      if codexStructuredOutput == nil, !supportsIgnoreUserConfig,
         shouldDisableConfiguredCodexMCPServers(processEnvironment: effectiveProcessEnvironment)
       {
         disabledMCPServers = LoginShellRunner.getCodexMCPServerNames(
@@ -1722,6 +1731,7 @@ struct ChatCLIProcessRunner {
         resumeSessionId: codexResumeSessionId,
         configOverrides: codexConfigOverrides,
         options: codexOptions,
+        structuredOutput: codexStructuredOutput,
         supportsEphemeral: supportsEphemeral,
         supportsIgnoreUserConfig: supportsIgnoreUserConfig,
         supportsIgnoreRules: supportsIgnoreRules,
@@ -1757,7 +1767,9 @@ struct ChatCLIProcessRunner {
       environment: effectiveProcessEnvironment
     )
     let standardInput: Data?
-    if tool == .claude, claudeProfile != nil, !claudeInlineImages.isEmpty {
+    if tool == .codex, codexStructuredOutput != nil {
+      standardInput = prompt.data(using: .utf8)
+    } else if tool == .claude, claudeProfile != nil, !claudeInlineImages.isEmpty {
       standardInput = try claudeInlineImagesPayload(prompt: prompt, images: claudeInlineImages)
     } else {
       standardInput = standardInputPayload(
@@ -1865,6 +1877,7 @@ struct ChatCLIProcessRunner {
         claudeSessionMode: claudeSessionMode,
         claudeInlineImages: claudeInlineImages,
         codexResumeSessionId: codexResumeSessionId,
+        codexStructuredOutput: codexStructuredOutput,
         codexConfigOverrides: codexConfigOverrides,
         codexOptions: codexOptions,
         processEnvironment: effectiveProcessEnvironment,
@@ -1874,7 +1887,7 @@ struct ChatCLIProcessRunner {
       )
     }
 
-    if process.terminationStatus != 0,
+    if codexStructuredOutput == nil, process.terminationStatus != 0,
       let fallback = codexFallbackContextIfNeeded(
         tool: tool,
         stderr: stderr,
@@ -1898,6 +1911,7 @@ struct ChatCLIProcessRunner {
         claudeSessionMode: claudeSessionMode,
         claudeInlineImages: claudeInlineImages,
         codexResumeSessionId: codexResumeSessionId,
+        codexStructuredOutput: codexStructuredOutput,
         codexConfigOverrides: codexConfigOverrides,
         codexOptions: codexOptions,
         processEnvironment: fallback.environment,
