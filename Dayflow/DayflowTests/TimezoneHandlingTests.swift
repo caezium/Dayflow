@@ -45,6 +45,7 @@ final class TimezoneHandlingTests: XCTestCase {
     _ = DateFormatter.yyyyMMdd.string(from: Date())
     let tokyo = zone("Asia/Tokyo")
     let tenAMTuesday = date(2026, 11, 17, hour: 10, minute: 0, in: tokyo)
+    XCTAssertEqual(tenAMTuesday.getDayInfoFor4AMBoundary().dayString, "2026-11-16")
 
     NSTimeZone.default = tokyo
 
