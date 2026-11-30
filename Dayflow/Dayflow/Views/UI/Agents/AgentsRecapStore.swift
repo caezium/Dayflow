@@ -3,7 +3,7 @@
 //  Dayflow
 //
 //  Owns the Agents tab data: loads the cached recap JSON for today, and runs
-//  the headless Fable sweep (via ChatCLIProcessRunner) when the user asks.
+//  the headless Codex sweep (via ChatCLIProcessRunner) when the user asks.
 //  Runs are strictly user-initiated — there is no auto-run.
 //
 
@@ -32,7 +32,6 @@ final class AgentsRecapStore: ObservableObject {
   /// How long the headless sweep may take before we give up. A heavy day of
   /// sessions has been observed to exceed 15 minutes, so allow 30.
   private static let runTimeoutSeconds: TimeInterval = 1800
-  private static let model = "claude-fable-5"
 
   struct RecapRunError: Error, Sendable {
     let message: String
@@ -137,14 +136,13 @@ final class AgentsRecapStore: ObservableObject {
 
     let day = Self.currentDayString()
     let outputURL = Self.recapFileURL(for: day)
-    let prompt = AgentsRecapPrompt.build(day: day, outputPath: outputURL.path)
     let startedAt = Date()
     runState = .running(startedAt: startedAt)
     AnalyticsService.shared.capture("agents_recap_run_started", ["day": day])
 
     Task.detached(priority: .userInitiated) {
       let result = AgentsRecapStore.executeRecapRun(
-        prompt: prompt, outputURL: outputURL, startedAt: startedAt)
+        day: day, outputURL: outputURL)
       await MainActor.run {
         AgentsRecapStore.shared.completeRun(startedAt: startedAt, day: day, result: result)
       }
@@ -180,64 +178,16 @@ final class AgentsRecapStore: ObservableObject {
     }
   }
 
-  /// Blocking; runs on a detached background task. Spawns the Claude CLI in
-  /// headless mode and then reads the JSON file the run was asked to write.
+  /// Blocking; the model reads transcripts, while the host validates and saves its result.
   private nonisolated static func executeRecapRun(
-    prompt: String, outputURL: URL, startedAt: Date
+    day: String, outputURL: URL
   ) -> Result<AgentsDayRecap, RecapRunError> {
-    try? FileManager.default.createDirectory(
-      at: outputURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-
-    let runner = ChatCLIProcessRunner()
-    let home = URL(fileURLWithPath: NSHomeDirectory())
-
-    let runResult: ChatCLIRunResult
     do {
-      runResult = try runner.run(
-        tool: .claude,
-        prompt: prompt,
-        workingDirectory: home,
-        model: model,
-        timeoutSeconds: runTimeoutSeconds
-      )
+      return .success(try AgentsRecapCodex.run(
+        day: day, outputURL: outputURL, timeoutSeconds: runTimeoutSeconds))
     } catch {
-      // The run may have written a complete recap and then hung (or the
-      // timeout may have fired between the write and process exit). If the
-      // output file appeared after this run started, salvage it.
-      if let salvaged = decodeRecapFile(at: outputURL, writtenAfter: startedAt) {
-        return .success(salvaged)
-      }
       return .failure(RecapRunError(message: error.localizedDescription))
     }
-
-    guard let data = try? Data(contentsOf: outputURL) else {
-      let detail = String(runResult.stderr.suffix(300))
-      let stdoutTail = String(runResult.stdout.suffix(300))
-      let context = detail.isEmpty ? stdoutTail : detail
-      return .failure(
-        RecapRunError(
-          message: String(localized: "The run finished but no recap file was written.")
-            + (context.isEmpty ? "" : "\n\n\(context)")))
-    }
-
-    guard let decoded = decodeRecap(from: data) else {
-      return .failure(
-        RecapRunError(
-          message: String(localized: "The recap file could not be parsed as valid JSON.")))
-    }
-    return .success(decoded)
-  }
-
-  private nonisolated static func decodeRecapFile(at url: URL, writtenAfter cutoff: Date)
-    -> AgentsDayRecap?
-  {
-    guard
-      let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
-      let modified = attributes[.modificationDate] as? Date,
-      modified > cutoff,
-      let data = try? Data(contentsOf: url)
-    else { return nil }
-    return decodeRecap(from: data)
   }
 
   /// Lenient decode: tolerates markdown fences in case the model wrapped the

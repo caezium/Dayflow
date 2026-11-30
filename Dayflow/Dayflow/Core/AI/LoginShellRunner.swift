@@ -106,6 +106,12 @@ struct LoginShellRunner {
   /// Check if a CLI tool is installed by running `tool --version`
   static func isInstalled(_ toolName: String) -> Bool {
     if toolName == "codex" {
+      let previousRead = ShellEnvironment.shared.current().readAt
+      if ShellEnvironment.shared.refreshIfOlder(than: 30, trigger: "codex_availability").readAt
+        != previousRead
+      {
+        CodexExecutableResolver.shared.invalidate()
+      }
       return CodexExecutableResolver.shared.resolve() != nil
     }
 
