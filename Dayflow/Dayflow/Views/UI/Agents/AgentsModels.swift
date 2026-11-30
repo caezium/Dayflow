@@ -2,7 +2,7 @@
 //  AgentsModels.swift
 //  Dayflow
 //
-//  Data model for the Agents tab. A headless Fable run (see AgentsRecapPrompt)
+//  Data model for the Agents tab. A headless Codex run (see AgentsRecapPrompt)
 //  sweeps the day's Claude Code and Codex sessions and writes a JSON recap file
 //  that decodes into these types. Every card style renders from the same
 //  `turns` array — the styles are pure view-layer projections.

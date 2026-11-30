@@ -64,9 +64,9 @@ extension ChatView {
     conversationId = record.id
     resetChatFeedbackState()
 
-    // Continue the thread with the provider it was started on, when available.
+    // Keep an explicit Codex selection when opening history from another provider.
     let provider = DashboardChatProvider.fromStoredValue(record.provider)
-    if provider != selectedProvider, isProviderAvailable(provider) {
+    if selectedProvider != .codex, provider != selectedProvider, isProviderAvailable(provider) {
       applySelectedProvider(provider)
     }
 
@@ -354,6 +354,8 @@ extension ChatView {
   }
 
   func normalizeSelectedProviderIfNeeded() {
+    // A detection failure must not silently send a Codex conversation to another provider.
+    guard selectedProvider != .codex else { return }
     guard !isProviderAvailable(selectedProvider) else { return }
     if geminiConfigured {
       applySelectedProvider(.gemini)
