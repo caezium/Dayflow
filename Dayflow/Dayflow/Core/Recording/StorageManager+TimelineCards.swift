@@ -423,26 +423,29 @@ extension StorageManager {
   /// Epoch-based spans for the recorded day, matching the timeline's day selection after travel.
   /// Keep real timestamps for focus durations instead of parsing display clock labels.
   func fetchTimelineActivity(forDay day: String) -> [TimelineActivitySpan] {
-    let spans: [TimelineActivitySpan]? = try? timedRead("fetchTimelineActivity(forDay:\(day))") {
-      db in
-      try Row.fetchAll(
-        db,
-        sql: """
-              SELECT category, start_ts, end_ts FROM timeline_cards
-              WHERE day = ? AND is_deleted = 0
-              ORDER BY end_ts ASC
-          """, arguments: [day]
-      )
-      .compactMap { row -> TimelineActivitySpan? in
-        guard
-          let category: String = row["category"],
-          let start: Int = row["start_ts"],
-          let end: Int = row["end_ts"]
-        else { return nil }
-        return TimelineActivitySpan(category: category, startTs: start, endTs: end)
-      }
+    (try? timedRead("fetchTimelineActivity(forDay:\(day))") { db in
+      try Self.timelineActivity(forDay: day, in: db)
+    }) ?? []
+  }
+
+  /// Kept independent of the live store so recorded-day selection can be tested in isolation.
+  static func timelineActivity(forDay day: String, in db: Database) throws -> [TimelineActivitySpan] {
+    try Row.fetchAll(
+      db,
+      sql: """
+            SELECT category, start_ts, end_ts FROM timeline_cards
+            WHERE day = ? AND is_deleted = 0
+            ORDER BY end_ts ASC
+        """, arguments: [day]
+    )
+    .compactMap { row -> TimelineActivitySpan? in
+      guard
+        let category: String = row["category"],
+        let start: Int = row["start_ts"],
+        let end: Int = row["end_ts"]
+      else { return nil }
+      return TimelineActivitySpan(category: category, startTs: start, endTs: end)
     }
-    return spans ?? []
   }
 
   /// Cards whose stored day is `day`. Each card's day was set in the zone it was recorded in,
