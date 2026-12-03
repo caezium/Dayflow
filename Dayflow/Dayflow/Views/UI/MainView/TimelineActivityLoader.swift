@@ -69,7 +69,12 @@ enum TimelineActivityLoader {
     from start: Date, to end: Date,
     storageManager: StorageManaging = StorageManager.shared
   ) -> [TimelineActivity] {
-    let cards = storageManager.fetchTimelineCardsByTimeRange(from: start, to: end)
+    guard end > start else { return [] }
+    // Month boundaries are 4 AM, with an exclusive end. Match the week/day loaders:
+    // select recorded day keys, so travel does not move cards into another month.
+    let firstDay = start.getDayInfoFor4AMBoundary().dayString
+    let lastDay = end.addingTimeInterval(-1).getDayInfoFor4AMBoundary().dayString
+    let cards = storageManager.fetchTimelineCards(fromDay: firstDay, throughDay: lastDay)
     return buildActivities(from: displayableCards(cards, storageManager: storageManager))
   }
 
