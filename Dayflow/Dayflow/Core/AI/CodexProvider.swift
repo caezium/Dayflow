@@ -54,6 +54,7 @@ final class CodexProvider: AgentCLISupporting {
 /// that sends screenshots (Flow) removes its file when it ends. Codex names the file
 /// `sessions/YYYY/MM/DD/rollout-<time>-<thread id>.jsonl`.
 struct CodexSessionCleanup {
+  static let preferenceKey = "codexSessionCleanupEnabled"
   private let threadID: String
   private let sessionsDirectory: URL
 
@@ -62,7 +63,9 @@ struct CodexSessionCleanup {
     self.sessionsDirectory = sessionsDirectory ?? Self.defaultSessionsDirectory()
   }
 
-  func cleanup(fileManager: FileManager = .default) {
+  func cleanup(fileManager: FileManager = .default, defaults: UserDefaults = .standard) {
+    // Codex owns this directory outside Dayflow; deletion requires explicit opt-in.
+    guard defaults.object(forKey: Self.preferenceKey) as? Bool ?? false else { return }
     // Thread ids are UUIDs. Anything else could match other sessions' files.
     guard UUID(uuidString: threadID) != nil else { return }
     guard
