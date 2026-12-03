@@ -1610,7 +1610,7 @@ final class FlowDistractionAgent: ObservableObject {
       Task.detached(priority: .utility) { CodexSessionCleanup(threadID: sessionId).cleanup() }
     case .claude:
       Task.detached(priority: .utility) { ClaudeSessionCleanup(sessionID: sessionId).cleanup() }
-    case .dayflow:
+    case .dayflow, .openAICompatible:
       break
     }
   }
