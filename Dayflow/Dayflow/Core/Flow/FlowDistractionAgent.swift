@@ -1039,6 +1039,7 @@ final class FlowDistractionAgent: ObservableObject {
     case .codex: return "ChatGPT"
     case .claude: return "Claude"
     case .dayflow: return "Dayflow Pro"
+    case .openAICompatible: return "Local API"
     }
   }
 
